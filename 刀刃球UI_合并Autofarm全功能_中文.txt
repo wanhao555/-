@@ -1,0 +1,1601 @@
+local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/gycgchgyfytdttr/shenqin/refs/heads/main/ui.lua"))()
+    local Window = WindUI:CreateWindow({
+        Title = '大司马内部版',
+        Icon = "crown",
+        IconThemed = true,
+        Author = "by SQ",
+        Folder = "CloudHub",
+        Size = UDim2.fromOffset(650, 480),
+        Transparent = true,
+        Theme = "Midnight",
+        HideSearchBar = false,
+        ScrollBarEnabled = true,
+        Resizable = true,
+        Background = "https://raw.githubusercontent.com/SQ182/y/c55acfcf047f4ac75d72fad5a39000c020afd024/image_download_1769957292011.jpg",
+        BackgroundImageTransparency = 0.5,
+        User = {
+            Enabled = true,
+            Callback = function()
+                WindUI:Notify({
+                    Title = "点击了自己",
+                    Content = "没什么", 
+                    Duration = 1,
+                    Icon = "4483362748"
+                })
+            end,
+            Anonymous = false
+        },
+        SideBarWidth = 180,
+        Search = {
+            Enabled = true,
+            Placeholder = "搜索...",
+            Callback = function(searchText)
+                print("搜索内容:", searchText)
+            end
+        },
+        SidePanel = {
+            Enabled = true,
+            Content = {
+                {
+                    Type = "Button", 
+                    Text = "",
+                    Style = "Subtle", 
+                    Size = UDim2.new(1, -20, 0, 30),
+                    Callback = function()
+                    end
+                }
+            }
+        }
+    })
+Window:Tag({
+    Title = "内部脚本",
+    Icon = "skull",
+    IconColor = Color3.fromHex("#FF1493"),
+    Color = Color3.fromHex("#1C1C1C"),
+    Border = true,
+    BorderColor = Color3.fromHex("#FF1493"),
+    IconShape = "Square"
+})
+Window:EditOpenButton({
+    Title = "Frost HUB",
+    Icon = "gem",
+    CornerRadius = UDim.new(0, 16), 
+    Size = UDim2.new(0, 140, 0, 48), 
+    StrokeThickness = 3,
+    StrokeColor = Color3.fromRGB(0, 50, 255),
+    Color = ColorSequence.new(
+        Color3.fromRGB(255, 255, 255),
+        Color3.fromRGB(240, 240, 255),
+        Color3.fromRGB(0, 30, 200),
+        Color3.fromRGB(0, 10, 150)
+    ),
+    BackgroundColor = Color3.fromRGB(0, 15, 60),
+    BackgroundTransparency = 0.1,
+    Draggable = true,
+})
+
+local buttonFrame = Window.OpenButtonMain.Button
+local stroke = buttonFrame:FindFirstChild("UIStroke")
+if stroke then
+    local gradient = stroke:FindFirstChildOfClass("UIGradient")
+    if gradient then
+        gradient.Color = ColorSequence.new(
+            Color3.fromRGB(255, 255, 255),
+            Color3.fromRGB(0, 30, 200),
+            Color3.fromRGB(0, 10, 150),
+            Color3.fromRGB(255, 255, 255)
+        )
+        local RunService = game:GetService("RunService")
+        RunService.RenderStepped:Connect(function(deltaTime)
+            gradient.Rotation = (gradient.Rotation + 60 * deltaTime) % 360
+        end)
+    end
+end
+
+-- ==================== Autofarm 核心功能 ====================
+local W = game:GetService("Workspace")
+local P = game:GetService("Players")
+local LP = P.LocalPlayer
+local M = LP:GetMouse()
+local HttpService = game:GetService("HttpService")
+_G.__sdq = (_G.__sdq or 0) + 1
+local Q = _G.__sdq
+
+local Speed = 50
+local FireCount = 8
+local FireHold, FireGap, Settle, Arrive = 0.4, 0.02, 0.02, 2
+local TPMAX, TPFoot, FOOT_CAP = 100, true, 400
+local TRUCK_HIDE = 9
+local TP_WHILE_EARNING = true
+local MIN_SELL_AGE = 32
+local DriveSpeed, Hover, Look = 256, 8, 45
+local CAP, YGAIN, YMAX = 9.3, 10, 160
+local DriveArrive = 16
+local EMPTY_NEEDLE_X, EMPTY_NEEDLE_Y = 1251, 1152
+local EMPTY_NEEDLE_TOL = 0.3
+local EMPTY_FUEL_SPEED = 90
+local camSignX, camSignY = 1, -1
+local CamSens, CamMax = 30, 60
+
+local running = false
+local status, phase = "Idle", "-"
+local px, py = 40, 150
+local lastLagT = 0
+local lastTpTarget, lastTpT = nil, 0
+local lastBuyT = 0
+local carryingGoods = false
+local stuckReset = false
+local function on() return running and _G.__sdq == Q and not stuckReset and not _G.__sdModPause end
+local selVeh = "Camry6"
+local vehList = { "Camry6" }
+local smuggleOn, truckerOn = true, false
+local hkFarm = 0x47
+local binding = nil
+local selMission = "Auto"
+local WEBHOOK = ""
+local statMoney0, statT0 = nil, 0
+local statMoney = 0
+local statCycles, statSold, statMissions = 0, 0, 0
+local undergroundOn = false
+local webhookOn = false
+local webhookEvery = 5
+local driveMode = "A"
+local elCapoOwned = nil
+
+local ITEMS = {
+	{ name = "El Diablo Box",          cf = { 6615.42, 64.53, -449.67 }, part = "Mesh",          diablo = true },
+	{ name = "Fake Diamond Ring",      cf = { 6627.99, 62.69, -448.52 }, part = "Handle" },
+	{ name = "Fake Designer Sneakers", cf = { 6632.17, 62.72, -449.33 }, part = "Handle" },
+	{ name = "Mona Lisa Painting",     cf = { 6637.50, 62.72, -451.56 }, part = "MonaLisaPaint" },
+	{ name = "Wagyu Beef",             cf = { 6632.69, 62.72, -430.66 }, part = "Handle" },
+	{ name = "Crate Of Avacados",      cf = { 6637.37, 62.72, -430.86 }, part = "Handle" },
+	{ name = "Witches Brew",           cf = { 6641.60, 62.72, -430.28 }, part = "Handle" },
+}
+local selItem = 2
+local SPAWN    = { 6599.17, 64.45, -390.69 }
+local LAUNDER  = { 6615.33, 64.53, -463.03 }
+local TELE_IN  = { 6838.15, 17.43, -21.47 }
+
+local DNODE1  = { 4930.44, 17.23, 142.82 }
+local DNODE2  = { 111.39, 17.23, 148.67 }
+local DNODE3  = { -60.47, 49.27, 441.08 }
+local NSELLER = { -82.26, 49.27, 432.63 }
+
+local TRUCK_EXIT = { 7102.89, 17.22, 230.23 }
+local TRUCK_NPC  = { 7129.76, 20.15, 236.72 }
+local TRUCK_MISSIONS = { "CarParts", "FoodSupplies", "GymEquipment" }
+local TRUCK_SPEED = { CarParts = 320, FoodSupplies = 290, GymEquipment = 290 }
+
+local function sp(o, k, v) pcall(function() o[k] = v end) end
+local function nav(root, ...) local o = root; for _, n in ipairs({ ... }) do if not o then return nil end o = o:FindFirstChild(n) end return o end
+local function hrp() local ch = LP.Character; return ch and ch:FindFirstChild("HumanoidRootPart") end
+local function pos(o) local ok, v = pcall(function() return o.Position end); return (ok and typeof(v) == "Vector3") and v or nil end
+local E = 0x45
+local SPACE = 0x20
+local function keyDown(k) pcall(setrobloxinput, true); pcall(keypress, k) end
+local function keyUp(k) pcall(keyrelease, k) end
+local function keyd(k) local ok, v = pcall(iskeypressed, k); return ok and v == true end
+local HKEYS = {}
+do
+	local function add(c, n) HKEYS[#HKEYS + 1] = { c = c, n = n } end
+	for i = 0, 25 do add(0x41 + i, string.char(65 + i)) end
+	for i = 0, 9 do add(0x30 + i, tostring(i)) end
+	for i = 1, 12 do add(0x6F + i, "F" .. i) end
+	add(0xC0, "`"); add(0x09, "Tab"); add(0x2D, "Ins"); add(0x2E, "Del"); add(0x24, "Home"); add(0x23, "End")
+end
+local NOBIND = { [0x57] = true, [0x41] = true, [0x53] = true, [0x44] = true, [0x20] = true, [0x10] = true, [0x45] = true }
+local function keyName(c) for _, e in ipairs(HKEYS) do if e.c == c then return e.n end end return "#" .. tostring(c) end
+local function scanAnyKey() for _, e in ipairs(HKEYS) do if not NOBIND[e.c] and keyd(e.c) then return e.c end end return nil end
+local function faceCF(x, y, z, dx, dz)
+	local l = math.sqrt(dx * dx + dz * dz); if l < 1e-3 then return CFrame.new(x, y, z) end
+	dx, dz = dx / l, dz / l
+	return CFrame.new(x, y, z, -dz, 0, -dx, 0, 1, 0, dx, 0, -dz)
+end
+local function readMoney()
+	local ls = LP:FindFirstChild("leaderstats")
+	if ls then for _, n in ipairs({ "Cash", "Money", "Bank", "Dollars", "Balance" }) do
+		local v = ls:FindFirstChild(n); if v then local ok, val = pcall(function() return v.Value end); if ok and type(val) == "number" then return val end end
+	end end
+	for _, n in ipairs({ "Money", "Cash", "Bank", "Balance" }) do
+		local ok, val = pcall(function() return LP:GetAttribute(n) end); if ok and type(val) == "number" then return val end
+	end
+	local lbl = nav(LP:FindFirstChild("PlayerGui"), "MainHUDGui", "TopRight", "Money", "TextLabel")
+	if lbl then
+		local ok, t = pcall(function() return lbl.Text end)
+		if ok and type(t) == "string" then
+			local num, suf = t:match("([%d%.]+)%s*([KkMmBb]?)")
+			local val = num and tonumber(num)
+			if val then
+				local u = suf:upper()
+				if u == "K" then val = val * 1e3 elseif u == "M" then val = val * 1e6 elseif u == "B" then val = val * 1e9 end
+				return val
+			end
+		end
+	end
+	return nil
+end
+local function commas(n)
+	local sgn = n < 0 and "-" or ""
+	local str = tostring(math.floor(math.abs(n) + 0.5))
+	while true do local a, k = str:gsub("^(%d+)(%d%d%d)", "%1,%2"); str = a; if k == 0 then break end end
+	return sgn .. str
+end
+local function fmtMoney(n)
+	if type(n) ~= "number" then return "?" end
+	local a, sgn = math.abs(n), (n < 0 and "-" or "")
+	if a >= 1e9 then return sgn .. "$" .. ((("%.2f"):format(a / 1e9)):gsub("%.?0+$", "")) .. "B" end
+	if a >= 1e6 then return sgn .. "$" .. ((("%.2f"):format(a / 1e6)):gsub("%.?0+$", "")) .. "M" end
+	if a >= 1e3 then return sgn .. "$" .. ((("%.1f"):format(a / 1e3)):gsub("%.?0+$", "")) .. "K" end
+	return sgn .. "$" .. commas(a)
+end
+local function statIncome() local now = readMoney(); if not (now and statMoney0) then return 0 end return now - statMoney0 end
+local function statPerHr() local dt = tick() - statT0; if dt < 2 then return 0 end return statIncome() / (dt / 3600) end
+local function httpPost(url, body)
+	if not url or url == "" then return end
+	local ok, err = pcall(function() return game:HttpPost(url, body, Enum.HttpContentType.ApplicationJson) end)
+	if not ok then ok, err = pcall(function() return game:HttpPostAsync(url, body, Enum.HttpContentType.ApplicationJson) end) end
+	if not ok then ok, err = pcall(function() return game:HttpPost(url, body) end) end
+	pcall(function() print("[SDF] webhook game:HttpPost ok=" .. tostring(ok) .. (ok and "" or ("  err=" .. tostring(err)))) end)
+end
+local function readClipboard()
+	if type(getclipboard) == "function" then local ok, v = pcall(getclipboard); if ok and type(v) == "string" and #v > 0 then return v end end
+	if type(getclip) == "function" then local ok, v = pcall(getclip); if ok and type(v) == "string" and #v > 0 then return v end end
+	if type(Clipboard) == "table" and type(Clipboard.get) == "function" then local ok, v = pcall(Clipboard.get); if ok and type(v) == "string" and #v > 0 then return v end end
+	return nil
+end
+local SETTINGS_FILE = "sdbr_autofarm_settings.json"
+local function saveSettings()
+	if type(writefile) ~= "function" then return end
+	pcall(function()
+		writefile(SETTINGS_FILE, HttpService:JSONEncode({
+			selItem = selItem, selVeh = selVeh, selMission = selMission,
+			smuggleOn = smuggleOn, truckerOn = truckerOn, DriveSpeed = DriveSpeed,
+			WEBHOOK = WEBHOOK, vehList = vehList,
+			hkFarm = hkFarm, webhookOn = webhookOn, webhookEvery = webhookEvery, driveMode = driveMode,
+		}))
+	end)
+end
+local function loadSettings()
+	if type(readfile) ~= "function" then return end
+	local ok, txt = pcall(function() return readfile(SETTINGS_FILE) end)
+	if not ok or type(txt) ~= "string" then return end
+	local okd, d = pcall(function() return HttpService:JSONDecode(txt) end)
+	if not okd or type(d) ~= "table" then return end
+	if type(d.selItem) == "number" and ITEMS[d.selItem] then selItem = d.selItem end
+	if type(d.selVeh) == "string" then selVeh = d.selVeh end
+	if type(d.selMission) == "string" then selMission = d.selMission end
+	if type(d.smuggleOn) == "boolean" then smuggleOn = d.smuggleOn end
+	if type(d.truckerOn) == "boolean" then truckerOn = d.truckerOn end
+	if type(d.DriveSpeed) == "number" then DriveSpeed = d.DriveSpeed end
+	if type(d.WEBHOOK) == "string" and d.WEBHOOK ~= "" then WEBHOOK = d.WEBHOOK end
+	if type(d.vehList) == "table" and #d.vehList > 0 then vehList = d.vehList end
+	if type(d.hkFarm) == "number" then hkFarm = d.hkFarm end
+	if type(d.webhookOn) == "boolean" then webhookOn = d.webhookOn end
+	if type(d.webhookEvery) == "number" then webhookEvery = math.clamp(math.floor(d.webhookEvery), 1, 999) end
+	if type(d.driveMode) == "string" then driveMode = d.driveMode end
+end
+local EL_CAPO_FILE = "sdbr_elcapo.json"
+local function elCapoKey() local ok, id = pcall(function() return tostring(LP.UserId) end); return (ok and id) or "0" end
+local function loadElCapo()
+	elCapoOwned = nil
+	if type(readfile) ~= "function" then return end
+	local ok, txt = pcall(function() return readfile(EL_CAPO_FILE) end)
+	if not ok or type(txt) ~= "string" then return end
+	local okd, d = pcall(function() return HttpService:JSONDecode(txt) end)
+	if not okd or type(d) ~= "table" then return end
+	local v = d[elCapoKey()]
+	if type(v) == "boolean" then elCapoOwned = v end
+end
+local function saveElCapo()
+	if type(writefile) ~= "function" then return end
+	local d = {}
+	if type(readfile) == "function" then local ok, txt = pcall(function() return readfile(EL_CAPO_FILE) end); if ok and type(txt) == "string" then local okd, dd = pcall(function() return HttpService:JSONDecode(txt) end); if okd and type(dd) == "table" then d = dd end end end
+	d[elCapoKey()] = elCapoOwned
+	pcall(function() writefile(EL_CAPO_FILE, HttpService:JSONEncode(d)) end)
+end
+loadSettings()
+loadElCapo()
+local function sendReport(title, color)
+	if not webhookOn or WEBHOOK == "" then return end
+	local rt = statT0 > 0 and (tick() - statT0) or 0
+	local body
+	local ok = pcall(function()
+		body = HttpService:JSONEncode({ embeds = { {
+			title = title, color = color or 3447003,
+			fields = {
+				{ name = "当前资金", value = fmtMoney(readMoney()), inline = true },
+				{ name = "本次收益", value = fmtMoney(statIncome()), inline = true },
+				{ name = "每小时收益", value = fmtMoney(statPerHr()), inline = true },
+				{ name = "完成轮数", value = tostring(statCycles), inline = true },
+				{ name = "出售物品", value = tostring(statSold), inline = true },
+				{ name = "完成任务", value = tostring(statMissions), inline = true },
+				{ name = "运行时间", value = ("%02d:%02d:%02d"):format(math.floor(rt / 3600), math.floor((rt % 3600) / 60), math.floor(rt % 60)), inline = true },
+			},
+		} } })
+	end)
+	if ok and body then httpPost(WEBHOOK, body) end
+end
+local function aimCameraAt(tx, ty, tz, timeout)
+	pcall(setrobloxinput, true); pcall(mouse2press)
+	local t0, okF = tick(), 0
+	while on() and tick() - t0 < (timeout or 2.5) do
+		local ok, cf = pcall(function() return W.CurrentCamera.CFrame end)
+		if ok and typeof(cf) == "CFrame" then
+			local cp, look = cf.Position, cf.LookVector
+			local wx, wy, wz = tx - cp.X, ty - cp.Y, tz - cp.Z
+			local wl = math.sqrt(wx * wx + wy * wy + wz * wz)
+			if wl > 0.1 then
+				wx, wy, wz = wx / wl, wy / wl, wz / wl
+				local lhl = math.sqrt(look.X * look.X + look.Z * look.Z)
+				local whl = math.sqrt(wx * wx + wz * wz)
+				local yawErr = 0
+				if lhl > 1e-3 and whl > 1e-3 then
+					local lx, lz = look.X / lhl, look.Z / lhl
+					local hx, hz = wx / whl, wz / whl
+					yawErr = math.atan2(lx * hz - lz * hx, lx * hx + lz * hz)
+				end
+				local pitchErr = math.asin(math.clamp(wy, -1, 1)) - math.asin(math.clamp(look.Y, -1, 1))
+				if math.abs(math.deg(yawErr)) < 4 and math.abs(math.deg(pitchErr)) < 4 then
+					okF = okF + 1; if okF >= 3 then break end
+				else
+					okF = 0
+					local dx = math.clamp(yawErr * CamSens * camSignX, -CamMax, CamMax)
+					local dy = math.clamp(pitchErr * CamSens * camSignY, -CamMax, CamMax)
+					dx = math.floor(dx + (dx >= 0 and 0.5 or -0.5)); dy = math.floor(dy + (dy >= 0 and 0.5 or -0.5))
+					if dx ~= 0 or dy ~= 0 then pcall(function() mousemoverel(dx, dy) end) end
+				end
+			end
+		end
+		task.wait()
+	end
+	pcall(mouse2release)
+end
+
+local tpHist = {}
+local function tpWindowSum()
+	local now = tick(); local keep, sum = {}, 0
+	for _, e in ipairs(tpHist) do if now - e.t < 10 then keep[#keep + 1] = e; sum = sum + e.d end end
+	tpHist = keep; return sum
+end
+local function tpBudgetWait(d)
+	while on() and (tpWindowSum() + d) > FOOT_CAP * 10 do wait(0.1) end
+	tpHist[#tpHist + 1] = { t = tick(), d = d }
+end
+local function moveTo(x, y, z)
+	if TPFoot and (TP_WHILE_EARNING or not carryingGoods) then
+		local p0 = pos(hrp())
+		if p0 then
+			local dx0, dy0, dz0 = x - p0.X, y - p0.Y, z - p0.Z
+			local d0 = math.sqrt(dx0 * dx0 + dy0 * dy0 + dz0 * dz0)
+			if d0 > Arrive and d0 <= TPMAX then
+				tpBudgetWait(d0)
+				local cf = faceCF(x, y, z, dx0, dz0)
+				pcall(function() local h = hrp(); if h then h.CFrame = cf end end)
+				lastTpTarget = Vector3.new(x, y, z); lastTpT = tick()
+				wait(0.06)
+				return true
+			end
+		end
+	end
+	local last = tick()
+	while on() do
+		local h = hrp(); local p = h and pos(h)
+		if not p then task.wait(); last = tick() else
+			local dx, dy, dz = x - p.X, y - p.Y, z - p.Z
+			local d = math.sqrt(dx * dx + dy * dy + dz * dz)
+			if d <= Arrive then return true end
+			local now = tick(); local dt = now - last; last = now
+			if dt <= 0 or dt > 0.1 then dt = 1 / 60 end
+			local stepv = math.min(d, Speed * dt)
+			pcall(function() h.CFrame = faceCF(p.X + dx / d * stepv, p.Y + dy / d * stepv, p.Z + dz / d * stepv, dx, dz) end)
+			task.wait()
+		end
+	end
+	return false
+end
+local function goNode(n) return moveTo(n[1], n[2], n[3]) end
+local function teleportTo(n) local h = hrp(); if not h then return false end pcall(function() h.CFrame = CFrame.new(n[1], n[2], n[3]) end); lastTpTarget = Vector3.new(n[1], n[2], n[3]); lastTpT = tick(); wait(0.15); return true end
+local function nearHRP(x, y, z, d)
+	local p = pos(hrp()); if not p then return false end
+	local dx, dy, dz = x - p.X, y - p.Y, z - p.Z
+	return (dx * dx + dy * dy + dz * dz) <= d * d
+end
+local function ensureNear(x, y, z, d)
+	local tries = 0
+	while on() do
+		if nearHRP(x, y, z, d) then return true end
+		tries = tries + 1; if tries > 60 then return false end
+		if tick() - lastLagT < 1.2 then status = "Recovering"; wait(1.0) end
+		status = "Repositioning"; moveTo(x, y, z)
+	end
+	return false
+end
+
+local function promptPos(pr)
+	local par = pr.Parent; if not par then return nil end
+	local ok, wp = pcall(function() return par.WorldPosition end)
+	if ok and typeof(wp) == "Vector3" then return wp end
+	return pos(par)
+end
+local function nearestPrompt(maxD)
+	local cp = pos(hrp()); if not cp then return nil end
+	local best, bd, bp
+	local root = W:FindFirstChild("Gameplay") or W
+	local ok, desc = pcall(function() return root:GetDescendants() end)
+	if ok then for _, d in ipairs(desc) do
+		if d.ClassName == "ProximityPrompt" then
+			local wp = promptPos(d); if wp then local dd = (wp - cp).Magnitude; if dd <= (maxD or 30) and (not bd or dd < bd) then bd, best, bp = dd, d, wp end end
+		end
+	end end
+	return best, bp, bd
+end
+local function fireUntilAt(ax, ay, az, doneFn, progressFn, label, sx, sy, sz)
+	sx, sy, sz = sx or ax, sy or ay, sz or az
+	ensureNear(sx, sy, sz, 5)
+	local h = hrp(); local p = h and pos(h)
+	if p then pcall(function() h.CFrame = faceCF(p.X, p.Y, p.Z, ax - p.X, az - p.Z) end) end
+	aimCameraAt(ax, ay, az, 1.3)
+	wait(Settle)
+	local stall, lastv = 0, progressFn()
+	while on() do
+		if doneFn() then return true end
+		if not nearHRP(sx, sy, sz, 5) then
+			if tick() - lastLagT < 1.2 then status = "Recovering"; wait(1.0) end
+			status = "Repositioning"; moveTo(sx, sy, sz); aimCameraAt(ax, ay, az, 2.0)
+		end
+		status = label
+		local h2 = hrp(); local p2 = h2 and pos(h2)
+		if p2 then pcall(function() h2.CFrame = faceCF(p2.X, p2.Y, p2.Z, ax - p2.X, az - p2.Z) end) end
+		keyDown(E); wait(FireHold); keyUp(E); wait(FireGap)
+		local now = progressFn(); if now ~= lastv then stall, lastv = 0, now else stall = stall + 1 end
+		if stall == 4 then aimCameraAt(ax, ay, az, 1.0) end
+		if stall >= 6 then return false end
+	end
+	return false
+end
+local function tapPrompt(ax, ay, az, times)
+	for _ = 1, times do
+		if not running or _G.__sdq ~= Q then break end
+		local h = hrp(); local p = h and pos(h)
+		if p then pcall(function() h.CFrame = faceCF(p.X, p.Y, p.Z, ax - p.X, az - p.Z) end) end
+		keyDown(E); wait(FireHold); keyUp(E); wait(0.15)
+	end
+end
+
+local function countTool(name)
+	local n = 0
+	local bp = LP:FindFirstChild("Backpack"); if bp then for _, t in ipairs(bp:GetChildren()) do if t.Name == name then n = n + 1 end end end
+	local ch = LP.Character; if ch then for _, t in ipairs(ch:GetChildren()) do if t.Name == name then n = n + 1 end end end
+	return n
+end
+local function countSmuggled() local n = 0; for _, it in ipairs(ITEMS) do n = n + countTool(it.name) end return n end
+local function ownsElCapo()
+	local sf = nav(LP:FindFirstChild("PlayerGui"), "ShopGui", "Frame", "CanvasGroup", "ScrollingFrame")
+	if not sf then return nil end
+	local ok, desc = pcall(function() return sf:GetDescendants() end); if not ok then return nil end
+	for _, d in ipairs(desc) do
+		if d:IsA("TextLabel") then
+			local okt, t = pcall(function() return d.Text end)
+			if okt and type(t) == "string" and (t:gsub("^%s+", ""):gsub("%s+$", "")) == "El Capo" then
+				local card = d.Parent
+				local buy = card and nav(card, "BuyButton", "Inner", "TextLabel")
+				if buy then
+					local okb, bt = pcall(function() return buy.Text end)
+					if okb and type(bt) == "string" then return bt:find("Owned", 1, true) ~= nil end
+				end
+				return nil
+			end
+		end
+	end
+	return nil
+end
+local function myTeam() local ok, t = pcall(function() return LP.Team end); return ok and t or nil end
+local function enemyNear(x, y, z, r)
+	local mt = myTeam()
+	local ok, players = pcall(function() return P:GetPlayers() end); if not ok then return false end
+	for _, pl in ipairs(players) do
+		if pl ~= LP then
+			local okt, t = pcall(function() return pl.Team end)
+			local sameTeam = okt and mt ~= nil and t == mt
+			if not sameTeam then
+				local ch = pl.Character
+				local hh = ch and ch:FindFirstChild("HumanoidRootPart")
+				local pp = hh and pos(hh)
+				if pp then local dx, dy, dz = pp.X - x, pp.Y - y, pp.Z - z; if dx * dx + dy * dy + dz * dz <= r * r then return true end end
+			end
+		end
+	end
+	return false
+end
+local SELLER_ORDER = { "Seller2", "Seller3", "Seller", "Seller4" }
+local function sellerPos(name)
+	local npc = nav(W, "Gameplay", "NPC", name); if not npc then return nil end
+	local hh = npc:FindFirstChild("HumanoidRootPart"); local pp = hh and pos(hh); if pp then return pp end
+	local ok, piv = pcall(function() return npc:GetPivot() end); if ok and typeof(piv) == "CFrame" then return piv.Position end
+	return nil
+end
+local function pickSeller()
+	local first
+	for _, name in ipairs(SELLER_ORDER) do
+		local pp = sellerPos(name)
+		if pp then
+			if not first then first = { pp.X, pp.Y, pp.Z } end
+			if not enemyNear(pp.X, pp.Y, pp.Z, 30) then return { pp.X, pp.Y, pp.Z }, name end
+		end
+	end
+	return first or { NSELLER[1], NSELLER[2], NSELLER[3] }, "Seller"
+end
+local function nearestDNode()
+	local p = pos(hrp()); local DN = { DNODE1, DNODE2, DNODE3 }
+	if not p then return 1 end
+	local bi, bd = 1, nil
+	for i, n in ipairs(DN) do
+		local dx, dz = n[1] - p.X, n[3] - p.Z; local dd = dx * dx + dz * dz
+		if not bd or dd < bd then bd, bi = dd, i end
+	end
+	return bi
+end
+local function isDiscordWebhook(str)
+	if type(str) ~= "string" then return false end
+	local l = str:lower():gsub("%s", "")
+	return l:find("discord", 1, true) ~= nil and l:find("/webhooks/", 1, true) ~= nil
+end
+
+local function insideBuilding() local p = pos(hrp()); return p ~= nil and p.X > 6575 and p.X < 6665 and p.Z > -480 and p.Z < -375 and p.Y > 55 end
+local function enterBuilding()
+	if insideBuilding() then return true end
+	status = "Entering building"; if not moveTo(TELE_IN[1], TELE_IN[2], TELE_IN[3]) then return false end
+	status = "Entering building"
+	tapPrompt(TELE_IN[1], TELE_IN[2], TELE_IN[3], 2)
+	wait(1.2); return insideBuilding()
+end
+local function itemPrompt(it)
+	local m = nav(W, "Gameplay", "WorldBuyableItems", "ElCapo", it.name)
+	local part = m and m:FindFirstChild(it.part)
+	return part, part
+end
+local function buyItem(it)
+	local part = itemPrompt(it)
+	if not goNode(it.cf) then return end
+	local ap = part and pos(part)
+	local ax, ay, az = it.cf[1], it.cf[2], it.cf[3]
+	if ap then ax, ay, az = ap.X, ap.Y, ap.Z end
+	fireUntilAt(ax, ay, az, function() return countTool(it.name) >= FireCount end, function() return countTool(it.name) end, "Grabbing items", it.cf[1], it.cf[2], it.cf[3])
+	lastBuyT = tick(); carryingGoods = true
+end
+local function launderIfAny()
+	if countTool("Briefcase") <= 0 then return end
+	status = "Going to Laundry"; if not goNode(LAUNDER) then return end
+	local lp = nav(W, "Gameplay", "LaunderPrompts", "LaunderTrigger", "PromptPart")
+	local ap = lp and pos(lp)
+	local ax, ay, az = LAUNDER[1], LAUNDER[2], LAUNDER[3]; if ap then ax, ay, az = ap.X, ap.Y, ap.Z end
+	fireUntilAt(ax, ay, az, function() return countTool("Briefcase") == 0 end, function() return countTool("Briefcase") end, "Laundering", LAUNDER[1], LAUNDER[2], LAUNDER[3])
+end
+
+local vehModel, vehRoot, vehParts = nil, nil, {}
+local lastVehScanT = 0
+local function locateVehicle()
+	local hp = pos(hrp()); if not hp then return nil end
+	local vf = W:FindFirstChild("Vehicles"); if not vf then return nil end
+	local best, bd
+	local okc, kids = pcall(function() return vf:GetChildren() end); if not okc then return nil end
+	for _, m in ipairs(kids) do
+		local rp = m.PrimaryPart
+		local sp0 = rp and pos(rp)
+		if not sp0 then local oks, s = pcall(function() return m:FindFirstChildWhichIsA("VehicleSeat", true) end); if oks and s then sp0 = pos(s) end end
+		if sp0 then local dd = (sp0 - hp).Magnitude; if dd < 16 and (not bd or dd < bd) then bd, best = dd, m end end
+	end
+	if not best then vehModel, vehRoot, vehParts = nil, nil, {}; return nil end
+	vehModel = best
+	local pp = best.PrimaryPart
+	if not pp then local ok, s = pcall(function() return best:FindFirstChildWhichIsA("VehicleSeat", true) end); if ok then pp = s end end
+	if not pp then local ok, b = pcall(function() return best:FindFirstChildWhichIsA("BasePart", true) end); if ok then pp = b end end
+	vehRoot = pp
+	vehParts = {}
+	local okd, desc = pcall(function() return best:GetDescendants() end)
+	if okd then for _, d in ipairs(desc) do if d:IsA("BasePart") then vehParts[#vehParts + 1] = d end end end
+	return vehModel, vehRoot
+end
+local function findVehicle()
+	if vehRoot then local ok, par = pcall(function() return vehRoot.Parent end); if ok and par then return vehModel, vehRoot end end
+	vehModel, vehRoot = nil, nil
+	if tick() - lastVehScanT < 0.15 then return nil end
+	lastVehScanT = tick()
+	return locateVehicle()
+end
+local function seated()
+	return nav(LP:FindFirstChild("PlayerGui"), "VehicleGui", "PassengerMenu", "Frame", "SeatGrid", "Seat1") ~= nil
+end
+local noclipOn = false
+local function noclipVeh(on)
+	pcall(function() for _, d in ipairs(vehParts) do d.CanCollide = not on end end)
+end
+local function restoreVehCollide(veh)
+	if not veh then return end
+	local ok, desc = pcall(function() return veh:GetDescendants() end); if not ok then return end
+	for _, d in ipairs(desc) do if d:IsA("BasePart") then pcall(function() d.CanCollide = true end) end end
+end
+
+local function setVehVel(vx, vy, vz)
+
+	if vehRoot then pcall(function() vehRoot.AssemblyLinearVelocity = Vector3.new(vx, vy, vz); vehRoot.AssemblyAngularVelocity = Vector3.new(0, 0, 0) end) end
+end
+local function groundAt(x, oy, z)
+	local ex = {}; if vehModel then ex[#ex + 1] = vehModel end; if LP.Character then ex[#ex + 1] = LP.Character end
+	local params; pcall(function() params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude; params.FilterDescendantsInstances = ex; params.IgnoreWater = true; params.RespectCanCollide = true end)
+	local res; pcall(function() res = W:Raycast(Vector3.new(x, oy, z), Vector3.new(0, -3000, 0), params) end)
+	if res == nil then pcall(function() res = W:Raycast(Vector3.new(x, oy, z), Vector3.new(0, -3000, 0)) end) end
+	if res then local ok, rp = pcall(function() return res.Position end); if ok and typeof(rp) == "Vector3" then return rp.Y end end
+	return nil
+end
+local MphToStuds = 1.85
+local baseDriveSpeed = DriveSpeed
+local camMph = nil
+local function readTopSpeedMph()
+	local lbl = nav(LP:FindFirstChild("PlayerGui"), "VehicleSpawnerGui", "Frame", "Detail", "Info", "TopSpeed", "TopSpeed")
+	if not lbl then return nil, nil end
+	local ok, txt = pcall(function() return lbl.Text end)
+	if not ok or type(txt) ~= "string" then return nil, txt end
+	local num = txt:match("%d+%.?%d*")
+	return num and tonumber(num) or nil, txt
+end
+local function tuneDriveSpeed()
+	if driveMode ~= "A" then return DriveSpeed end
+	if camMph and camMph > 0 then
+		DriveSpeed = math.floor(math.clamp(camMph * MphToStuds, 60, 370) + 0.5)
+	else
+		DriveSpeed = baseDriveSpeed
+	end
+	pcall(function() print(("[SDF] tuneDriveSpeed: mph=%s x%.2f -> DriveSpeed=%d"):format(tostring(camMph), MphToStuds, DriveSpeed)) end)
+	return DriveSpeed
+end
+local function fuelEmpty()
+	local n = nav(LP:FindFirstChild("PlayerGui"), "VehicleGui", "Dials", "Fuel", "Dial", "Needle", "Frame")
+	if not n then return false end
+	local ok, ap = pcall(function() return n.AbsolutePosition end)
+	if not ok or typeof(ap) ~= "Vector2" then return false end
+	local dx, dy = ap.X - EMPTY_NEEDLE_X, ap.Y - EMPTY_NEEDLE_Y
+	return (dx * dx + dy * dy) <= EMPTY_NEEDLE_TOL * EMPTY_NEEDLE_TOL
+end
+local function flyDriveTo(tx, tz)
+	local miss = 0
+	local lastGroundY
+	while on() do
+		local veh, root = findVehicle()
+		if not (veh and root) then
+			miss = miss + 1
+			if miss > 40 then status = "Finding vehicle"; return false end
+			status = "Finding vehicle"; wait(0.1)
+		else
+			miss = 0
+		noclipVeh(true); noclipOn = true
+		local p = pos(root)
+		if p then
+			local dx, dz = tx - p.X, tz - p.Z
+			local hd = math.sqrt(dx * dx + dz * dz)
+			if hd < DriveArrive then setVehVel(0, 0, 0); return true end
+			local ux, uz = dx / hd, dz / hd
+			local vy = 0
+			local gB = groundAt(p.X, p.Y + 6, p.Z)
+			local gA = groundAt(p.X + ux * Look, p.Y + 60, p.Z + uz * Look)
+			local tg = gB; if gA and (not tg or gA > tg) then tg = gA end
+			if not tg then tg = lastGroundY end
+			if tg then lastGroundY = tg; local ty = tg + Hover; if gB then ty = math.min(ty, gB + CAP) end vy = math.clamp((ty - p.Y) * YGAIN, -YMAX, YMAX) end
+			local empty = fuelEmpty()
+			local dsv = empty and math.min(DriveSpeed, EMPTY_FUEL_SPEED) or DriveSpeed
+			setVehVel(ux * dsv, vy, uz * dsv)
+		end
+		task.wait()
+		end
+	end
+	return false
+end
+local function flyRoute(nodes)
+	tuneDriveSpeed()
+	for _, n in ipairs(nodes) do if not flyDriveTo(n[1], n[3]) then return false end end
+	return true
+end
+local function stopVeh() local _, r = findVehicle(); if r then pcall(function() r.AssemblyLinearVelocity = Vector3.new(0, 0, 0); r.AssemblyAngularVelocity = Vector3.new(0, 0, 0) end) end end
+local function freezePlayer(dur)
+	local h = hrp(); if not h then return end
+	local okc, cf = pcall(function() return h.CFrame end)
+	local endt = tick() + (dur or 0.5)
+	while tick() < endt and _G.__sdq == Q do
+		pcall(function() h.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
+		pcall(function() h.AssemblyAngularVelocity = Vector3.new(0, 0, 0) end)
+		if okc and typeof(cf) == "CFrame" then pcall(function() h.CFrame = cf end) end
+		task.wait()
+	end
+end
+local function groundSnap()
+	local h = hrp(); local pp = h and pos(h); if not pp then return end
+	local ex = { LP.Character }; local vf = W:FindFirstChild("Vehicles"); if vf then ex[#ex + 1] = vf end
+	local params; pcall(function()
+		params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = ex; params.IgnoreWater = true; params.RespectCanCollide = true
+	end)
+	local res; pcall(function() res = W:Raycast(Vector3.new(pp.X, pp.Y + 10, pp.Z), Vector3.new(0, -500, 0), params) end)
+	if res then local ok, rp = pcall(function() return res.Position end); if ok and typeof(rp) == "Vector3" then pcall(function() h.CFrame = CFrame.new(rp.X, rp.Y + 3.5, rp.Z) end) end end
+end
+local function exitVehicle()
+	stopVeh()
+	if noclipOn then restoreVehCollide(vehModel); noclipOn = false end
+	status = "Getting out"
+	for _ = 1, 6 do keyDown(SPACE); wait(0.08); keyUp(SPACE); wait(0.25); if not seated() then break end end
+	vehModel, vehRoot, vehParts = nil, nil, {}
+	status = "Getting out"; freezePlayer(0.3)
+	groundSnap()
+end
+local function guiCenter(obj)
+	local okp, a = pcall(function() return obj.AbsolutePosition end)
+	local oks, s = pcall(function() return obj.AbsoluteSize end)
+	if okp and oks and typeof(a) == "Vector2" and typeof(s) == "Vector2" then return a.X + s.X / 2, a.Y + s.Y / 2, a, s end
+	return nil
+end
+local function scrollIntoView(sf, child)
+	if not (sf and child) then return end
+	pcall(function()
+		local rel = (child.AbsolutePosition.Y - sf.AbsolutePosition.Y) + sf.CanvasPosition.Y
+		sf.CanvasPosition = Vector2.new(sf.CanvasPosition.X, math.max(0, rel - 8))
+	end)
+	wait(0.12)
+end
+local function guiClick(obj, yFrac)
+	if not obj then return false end
+	yFrac = yFrac or 0.5
+	local t0, cx, cy = tick(), nil, nil
+	while tick() - t0 < 2.5 do
+		local x, y, a, s = guiCenter(obj)
+		if x and s.X > 1 and s.Y > 1 and a.Y > 0 then cx, cy = a.X + s.X / 2, a.Y + s.Y * yFrac; break end
+		wait(0.05)
+	end
+	if not cx then return false end
+	local _, _, a2, s2 = guiCenter(obj); if a2 then cx, cy = a2.X + s2.X / 2, a2.Y + s2.Y * yFrac end
+	pcall(setrobloxinput, true)
+	pcall(mousemoveabs, cx - 8, cy - 8); wait(0.04)
+	pcall(mousemoveabs, cx, cy); wait(0.04)
+	pcall(mousemoveabs, cx + 1, cy + 1); wait(0.03)
+	pcall(mouse1click); wait(0.12)
+	return true
+end
+local function spawnerFrame() return nav(LP:FindFirstChild("PlayerGui"), "VehicleSpawnerGui", "Frame") end
+local function vehButtons(sf)
+	local out = {}
+	if not sf then return out end
+	local ok, kids = pcall(function() return sf:GetChildren() end); if not ok then return out end
+	for _, c in ipairs(kids) do
+		local okc, cls = pcall(function() return c.ClassName end)
+		if okc and type(cls) == "string" and not (cls:match("^UI") or cls:match("Value$")) then
+			out[#out + 1] = c.Name
+			if #out >= 6 then break end
+		end
+	end
+	return out
+end
+local function refreshVehList()
+	local sf = nav(spawnerFrame(), "ScrollingFrame"); if not sf then return end
+	local names = vehButtons(sf)
+	if #names > 0 then
+		local changed = (#names ~= #vehList)
+		if not changed then for i = 1, #names do if names[i] ~= vehList[i] then changed = true; break end end end
+		vehList = names
+		local found = false; for _, n in ipairs(vehList) do if n == selVeh then found = true; break end end
+		if not found then selVeh = vehList[1] end
+		if changed then saveSettings() end
+	end
+end
+local SPAWNERS = {
+	{ 2625.26, 18.03, -196.6 },
+	{ 2281.73, 15.69, 296.83 },
+	{ -1046.53, 15.77, -3.92 },
+	{ -845.44, 15.76, -3.92 },
+}
+local function nearestSpawnerPos()
+	local hp = pos(hrp()); if not hp then return nil end
+	local cand = {}
+	for _, spn in ipairs(SPAWNERS) do cand[#cand + 1] = { spn[1], spn[2], spn[3] } end
+	local vs = nav(W, "Gameplay", "VehicleSpawners")
+	if vs then for _, c in ipairs(vs:GetChildren()) do
+		local part = (c.Name == "VehicleSpawner") and c:FindFirstChild("Part") or nil
+		local pp = part and pos(part)
+		if pp then cand[#cand + 1] = { pp.X, pp.Y, pp.Z } end
+	end end
+	local bestClear, bdC, bestAny, bdA
+	for _, s in ipairs(cand) do
+		local dx, dy, dz = s[1] - hp.X, s[2] - hp.Y, s[3] - hp.Z
+		local dd = dx * dx + dy * dy + dz * dz
+		if not bdA or dd < bdA then bdA, bestAny = dd, s end
+		if not enemyNear(s[1], s[2], s[3], 30) then if not bdC or dd < bdC then bdC, bestClear = dd, s end end
+	end
+	return bestClear or bestAny
+end
+local function firePrompt(promptObj, ax, ay, az)
+	ensureNear(ax, ay, az, 5)
+	local h = hrp(); local p = h and pos(h)
+	if p then pcall(function() h.CFrame = faceCF(p.X, p.Y, p.Z, ax - p.X, az - p.Z) end) end
+	aimCameraAt(ax, ay + 1, az, 1.0)
+	if promptObj then pcall(function() fireproximityprompt(promptObj) end) end
+	keyDown(E); wait(0.6); keyUp(E); wait(0.15)
+end
+local function firePromptToOpen()
+	local s = nearestSpawnerPos(); if not s then return end
+	local prompt = nearestPrompt(20)
+	firePrompt(prompt, s[1], s[2], s[3])
+end
+local function spawnVehicle()
+	local s = nearestSpawnerPos(); if not s then status = "Getting a vehicle"; return false end
+	status = "Getting a vehicle"; moveTo(s[1], s[2], s[3])
+	local attempt = 0
+	while on() and not seated() and attempt < 8 do
+		attempt = attempt + 1
+		status = "Getting a vehicle"; firePromptToOpen()
+		wait(0.05)
+		local fr = spawnerFrame()
+		if fr then
+			local sf = nav(fr, "ScrollingFrame")
+			refreshVehList()
+			local car = sf and sf:FindFirstChild(selVeh)
+			if car then status = "Getting a vehicle"; scrollIntoView(sf, car); guiClick(car); wait(0.1) end
+			camMph = nil
+			for _ = 1, 10 do local mph = readTopSpeedMph(); if mph and mph > 0 then camMph = mph; break end wait(0.1) end
+			tuneDriveSpeed()
+			pcall(function() print(("[SDF] %s -> mph=%s  DriveSpeed=%d"):format(selVeh, tostring(camMph), DriveSpeed)) end)
+			status = "Getting a vehicle"; guiClick(nav(fr, "Detail", "BuyButton"))
+		else
+			status = "Getting a vehicle"
+		end
+		status = "Getting a vehicle"
+		local t1 = tick()
+		while on() and not seated() and tick() - t1 < 4 do wait(0.15) end
+	end
+	vehModel, vehRoot, vehParts = nil, nil, {}
+	if seated() then status = "Getting a vehicle"; for _ = 1, 20 do if locateVehicle() then break end wait(0.1) end; return true end
+	status = "Getting a vehicle"; return false
+end
+local function sellAt(n)
+	status = "Going to Seller"; moveTo(n[1], n[2], n[3])
+	while on() and (tick() - lastBuyT) < MIN_SELL_AGE do
+		status = "Selling"
+		wait(0.5)
+	end
+	status = "Selling"
+	local pr, wp = nearestPrompt(35)
+	local ax, ay, az = n[1], n[2], n[3]; if wp then ax, ay, az = wp.X, wp.Y, wp.Z end
+	local soldOk = fireUntilAt(ax, ay, az, function() return countSmuggled() == 0 end, countSmuggled, "Selling", n[1], n[2], n[3])
+	carryingGoods = false
+	return soldOk
+end
+
+local function truckList() return nav(LP:FindFirstChild("PlayerGui"), "TruckShopGui", "Frame", "TruckList") end
+local function missionState(name)
+	local tl = truckList(); if not tl then return "missing" end
+	local mi = tl:FindFirstChild(name); if not mi then return "missing" end
+	if mi:FindFirstChild("Overlay") then return "locked" end
+	local cd = nav(mi, "Cooldown", "TextLabel")
+	if cd then local ok, t = pcall(function() return cd.Text end); if ok and type(t) == "string" and t:find("%d") then return "cooldown" end end
+	return "available"
+end
+local function pickMission()
+	if selMission ~= "Auto" then return (missionState(selMission) == "available") and selMission or nil end
+	for _, n in ipairs(TRUCK_MISSIONS) do if missionState(n) == "available" then return n end end
+	return nil
+end
+local function truckNpcHRP() return nav(W, "Gameplay", "NPC", "TruckerNPC", "HumanoidRootPart") end
+local function truckMissionActive()
+	local tdp = W:FindFirstChild("TruckDeliveryPoints"); if not tdp then return false end
+	local ok, kids = pcall(function() return tdp:GetChildren() end)
+	return ok and #kids > 0
+end
+local function doTruckMission()
+	local npc = truckNpcHRP(); if not npc then status = "Getting mission"; return false end
+	local np = pos(npc); if not np then np = Vector3.new(TRUCK_NPC[1], TRUCK_NPC[2], TRUCK_NPC[3]) end
+	local dx, dz = TRUCK_EXIT[1] - np.X, TRUCK_EXIT[3] - np.Z
+	local dl = math.sqrt(dx * dx + dz * dz)
+	local sx, sz = np.X, np.Z
+	if dl > 1 then sx, sz = np.X + dx / dl * 5, np.Z + dz / dl * 5 end
+	local prompt = npc:FindFirstChild("TruckShopPrompt")
+	status = "Getting mission"; moveTo(sx, np.Y, sz)
+	local attempt = 0
+	while on() and not (seated() or truckMissionActive()) and attempt < 6 do
+		attempt = attempt + 1
+		ensureNear(sx, np.Y, sz, 5)
+		local h = hrp(); local p = h and pos(h)
+		if p then pcall(function() h.CFrame = faceCF(p.X, p.Y, p.Z, np.X - p.X, np.Z - p.Z) end) end
+		aimCameraAt(np.X, np.Y + 2, np.Z, 1.5)
+		if prompt then pcall(function() fireproximityprompt(prompt) end) end
+		status = "Getting mission"; keyDown(E); wait(0.06); keyUp(E); wait(0.25)
+		local m = pickMission()
+		if m then
+			local mi = truckList() and truckList():FindFirstChild(m)
+			local btn = mi and mi:FindFirstChild("StartButton")
+			if btn then status = "Getting mission"; guiClick(btn, 0.8); wait(0.6); if TRUCK_SPEED[m] then DriveSpeed = TRUCK_SPEED[m] end end
+		end
+	end
+	if seated() or truckMissionActive() then vehModel, vehRoot, vehParts = nil, nil, {}; for _ = 1, 20 do if locateVehicle() then break end wait(0.1) end end
+	return seated() or truckMissionActive()
+end
+local function deliveryPos()
+	local tdp = W:FindFirstChild("TruckDeliveryPoints"); if not tdp then return nil end
+	local ok, kids = pcall(function() return tdp:GetChildren() end); if not ok then return nil end
+	for _, m in ipairs(kids) do
+		local dpp = m.PrimaryPart and pos(m.PrimaryPart)
+		if not dpp then local okb, b = pcall(function() return m:FindFirstChildWhichIsA("BasePart", true) end); if okb and b then dpp = pos(b) end end
+		if dpp then return dpp end
+	end
+	return nil
+end
+local function deliverTruck()
+	local dp; local t0 = tick()
+	while on() and not dp and tick() - t0 < 10 do dp = deliveryPos(); if not dp then wait(0.3) end end
+	if not dp then status = "Going to Trucker"; return false end
+	status = "Going to Trucker"; if not flyDriveTo(DNODE1[1], DNODE1[3]) then return false end
+	status = "Going to Trucker"; if not flyDriveTo(DNODE2[1], DNODE2[3]) then return false end
+	dp = deliveryPos() or dp
+	status = "Delivering"; flyDriveTo(dp.X, dp.Z)
+	status = "Delivering"
+	local hold = tick() + 120
+	local frozenCF = nil
+	while on() and tick() < hold do
+		local cur = deliveryPos(); if not cur then break end
+		local _, root = findVehicle(); local rp = root and pos(root)
+		if rp then
+			local dx, dz = cur.X - rp.X, cur.Z - rp.Z; local hd = math.sqrt(dx * dx + dz * dz)
+			if hd > 5 then
+				frozenCF = nil; noclipVeh(true)
+				local ux, uz = dx / hd, dz / hd
+				local crawl = math.clamp(hd * 1.5, 5, DriveSpeed)
+				local gB = groundAt(rp.X, rp.Y + 6, rp.Z)
+				local vy = -10; if gB then vy = math.clamp((gB - TRUCK_HIDE - rp.Y) * YGAIN, -YMAX, YMAX) end
+				setVehVel(ux * crawl, vy, uz * crawl)
+			else
+				status = "Delivering"
+				if not frozenCF then
+					local g = groundAt(rp.X, rp.Y + 20, rp.Z)
+					local ty = g and (g - TRUCK_HIDE) or rp.Y
+					local okc, c = pcall(function() return root.CFrame end)
+					if okc and typeof(c) == "CFrame" then frozenCF = (c - c.Position) + Vector3.new(rp.X, ty, rp.Z) end
+				end
+				pcall(function() root.AssemblyLinearVelocity = Vector3.new(0, 0, 0); root.AssemblyAngularVelocity = Vector3.new(0, 0, 0) end)
+				if frozenCF then pcall(function() root.CFrame = frozenCF end) end
+			end
+		end
+		wait(0.05)
+	end
+	stopVeh()
+	if noclipOn then restoreVehCollide(vehModel); noclipOn = false end
+	status = "Delivering"; return true
+end
+
+local function cycle()
+	if not smuggleOn and not truckerOn then status = "No mode enabled"; wait(0.5); return true end
+	local wantTruck = truckerOn and (pickMission() ~= nil)
+	if truckerOn and not wantTruck then status = "No mission" end
+	if not smuggleOn and not wantTruck then wait(5); return true end
+
+	if smuggleOn then
+		carryingGoods = false
+		if countTool("Briefcase") > 0 then
+			phase = "launder briefcase"
+			if seated() then exitVehicle() end
+			launderIfAny()
+			if countTool("Briefcase") > 0 then return true end
+		end
+		phase = "grab items"
+		if not enterBuilding() then status = "Can't enter building"; return false end
+		local it = ITEMS[selItem]
+		buyItem(it)
+		if not running then return false end
+	end
+
+	phase = "spawn car 1"
+	if not spawnVehicle() then status = "Getting a vehicle"; return false end
+
+	local haveTruck = false
+	if wantTruck then
+		phase = "trucker: to NPC"
+		if flyDriveTo(TRUCK_EXIT[1], TRUCK_EXIT[3]) then
+			exitVehicle()
+			if doTruckMission() then
+				phase = "trucker: deliver"
+				if deliverTruck() then statMissions = statMissions + 1 end
+				haveTruck = seated()
+			else status = "Getting mission" end
+		else status = "Getting mission" end
+	end
+
+	if smuggleOn then
+		phase = "to seller"
+		local sellN = pickSeller()
+		if haveTruck then
+			flyDriveTo(sellN[1], sellN[3]); exitVehicle()
+		elseif seated() then
+			if not flyRoute({ DNODE1, DNODE2, DNODE3 }) then return false end
+			flyDriveTo(sellN[1], sellN[3]); exitVehicle()
+		else
+			moveTo(sellN[1], sellN[2], sellN[3])
+		end
+		statSold = statSold + countSmuggled()
+		phase = "sell"; sellAt(sellN)
+		if not running then return false end
+		phase = "car 2 -> back"
+		if not spawnVehicle() then status = "Getting a vehicle"; return false end
+		if not flyRoute({ DNODE2, DNODE1, SPAWN }) then return false end
+		exitVehicle()
+		teleportTo(SPAWN)
+	else
+		if seated() then flyRoute({ DNODE2, DNODE1, SPAWN }) end
+		if seated() then exitVehicle() end
+		teleportTo(SPAWN)
+	end
+	statCycles = statCycles + 1
+	if statCycles % math.max(1, webhookEvery) == 0 then sendReport(("第 %d 轮刷取完成"):format(statCycles), 3066993) end
+	return true
+end
+local function killCharacter()
+	local ch = LP.Character; if not ch then return end
+	pcall(function() local h = ch:FindFirstChildOfClass("Humanoid"); if h then h.Health = 0 end end)
+	pcall(function() ch:BreakJoints() end)
+end
+local function waitForRespawn()
+	status = "Restarting"
+	wait(0.6)
+	local t0 = tick()
+	while running and _G.__sdq == Q and tick() - t0 < 12 do
+		local ch = LP.Character
+		local h = ch and ch:FindFirstChildOfClass("Humanoid")
+		local rp = ch and ch:FindFirstChild("HumanoidRootPart")
+		local ok, hp = pcall(function() return h and h.Health end)
+		if rp and ok and type(hp) == "number" and hp > 0 then wait(0.4); return true end
+		wait(0.2)
+	end
+	return false
+end
+local function finishInterrupted()
+	local did = false
+	if truckMissionActive() then
+		did = true; phase = "resume deliver"
+		vehModel, vehRoot, vehParts = nil, nil, {}
+		for _ = 1, 20 do if locateVehicle() then break end wait(0.1) end
+		if deliverTruck() then statMissions = statMissions + 1 end
+	end
+	if smuggleOn and countSmuggled() > 0 then
+		did = true; carryingGoods = true
+		statSold = statSold + countSmuggled()
+		phase = "resume to seller"
+		local sellN = pickSeller()
+		if not seated() then spawnVehicle() end
+		if seated() then
+			local DN = { DNODE1, DNODE2, DNODE3 }
+			local route = {}; for i = nearestDNode(), 3 do route[#route + 1] = DN[i] end
+			flyRoute(route); flyDriveTo(sellN[1], sellN[3]); exitVehicle()
+		else
+			moveTo(sellN[1], sellN[2], sellN[3])
+		end
+		phase = "resume sell"; sellAt(sellN)
+	end
+	if did then
+		if seated() then exitVehicle() end
+		phase = "resume home"
+		if spawnVehicle() then flyRoute({ DNODE2, DNODE1, SPAWN }); exitVehicle() end
+		teleportTo(SPAWN)
+		statCycles = statCycles + 1
+	end
+	return did
+end
+local function startFarm()
+	running = true
+	statMoney0 = readMoney(); statT0 = tick(); statCycles, statSold, statMissions = 0, 0, 0
+	sendReport("自动刷取已启动", 3066993)
+	if elCapoOwned == nil then elCapoOwned = ownsElCapo(); saveElCapo() end
+	FireCount = (elCapoOwned == true) and 8 or 5
+	print("[SDBRP] El Capo owned:", tostring(elCapoOwned), "-> FireCount", FireCount)
+	local MOD = { groupId = 0, minRank = 50, probed = false, words = { "mod", "admin", "staff", "dev", "owner", "head", "trial", "senior", "manage", "support", "intern" } }
+	MOD.isStaff = function(pl)
+		if pl == LP then return false end
+		local dev = false; pcall(function() dev = pl:GetAttribute("IsDeveloper") == true end)
+		if dev then return true, "Developer" end
+		if MOD.groupId > 0 then
+			local rank = 0; pcall(function() rank = pl:GetRankInGroup(MOD.groupId) end)
+			if type(rank) == "number" and rank >= MOD.minRank then return true, ("rank %d"):format(rank) end
+			local role = nil; pcall(function() role = pl:GetRoleInGroup(MOD.groupId) end)
+			if type(role) == "string" then local lr = string.lower(role); for _, w in ipairs(MOD.words) do if string.find(lr, w, 1, true) then return true, role end end end
+		end
+		return false
+	end
+	MOD.scan = function()
+		if not MOD.probed then
+			MOD.probed = true
+			pcall(function() print("[SDBRP mod-detect] group", MOD.groupId, "my rank =", LP:GetRankInGroup(MOD.groupId), "role =", LP:GetRoleInGroup(MOD.groupId)) end)
+		end
+		local okp, players = pcall(function() return game:GetService("Players"):GetPlayers() end)
+		if okp and players then
+			for _, pl in ipairs(players) do
+				local staff, why = MOD.isStaff(pl)
+				if staff then return true, pl.Name .. " (" .. tostring(why) .. ")" end
+			end
+		end
+		return false, ""
+	end
+	MOD.wander = function()
+		local hz = hrp(); local pp = hz and pos(hz); if not pp then return end
+		local ang = math.random() * 6.2831
+		local dist = 8 + math.random() * 22
+		pcall(function() local hum = LP.Character and LP.Character:FindFirstChildOfClass("Humanoid"); if hum then hum:MoveTo(Vector3.new(pp.X + math.cos(ang) * dist, pp.Y, pp.Z + math.sin(ang) * dist)) end end)
+	end
+	MOD.idle = function()
+		status = "Staff online - laying low"
+		if seated() then for _ = 1, 5 do keyDown(SPACE); wait(0.1); keyUp(SPACE); wait(0.2); if not seated() then break end end end
+		killCharacter(); waitForRespawn()
+		while running and _G.__sdq == Q and _G.__sdModPause do
+			MOD.wander()
+			wait(2 + math.random() * 3)
+		end
+		status = "Idle"
+	end
+	task.spawn(function()
+		while running and _G.__sdq == Q do local pr = MOD.scan(); _G.__sdModPause = pr; wait(3) end
+		_G.__sdModPause = false
+	end)
+	task.spawn(function()
+		finishInterrupted()
+		while running and _G.__sdq == Q do
+			if _G.__sdModPause then
+				MOD.idle()
+			else
+				local ok = cycle()
+				if stuckReset then
+					waitForRespawn(); stuckReset = false
+				elseif not ok and not _G.__sdModPause then
+					break
+				end
+			end
+		end
+		keyUp(E); if noclipOn then restoreVehCollide(vehModel); noclipOn = false end
+		stopVeh(); running = false; phase = "-"
+		if status ~= "Can't enter building" then status = "Idle" end
+		sendReport("自动刷取已停止", 15158332)
+	end)
+end
+local function stopFarm() running = false; status = "Stopping" end
+
+task.spawn(function()
+	local lastP = pos(hrp())
+	while _G.__sdq == Q do
+		local p = pos(hrp())
+		if p and lastP and (p - lastP).Magnitude > 40 then
+			local expected = lastTpTarget and (tick() - lastTpT) < 0.6 and (p - lastTpTarget).Magnitude < 14
+			if not expected then lastLagT = tick() end
+		end
+		lastP = p
+		task.wait()
+	end
+end)
+
+local wdT, wdP, wdStatus, wdPhase, wdInv = 0, nil, "", "", -1
+task.spawn(function()
+	wdT = tick()
+	while _G.__sdq == Q do
+		if running and not stuckReset then
+			local pnow = pos(hrp())
+			local inv = countSmuggled()
+			local idleWait = status:find("aging") or status:find("frozen") or status:find("waiting") or status:find("lagback") or status:find("respawn")
+			local moved = (pnow and wdP and (pnow - wdP).Magnitude > 6)
+			if idleWait or moved or status ~= wdStatus or phase ~= wdPhase or inv ~= wdInv then
+				wdT = tick(); wdP = pnow; wdStatus = status; wdPhase = phase; wdInv = inv
+			elseif tick() - wdT > 20 then
+				status = "Restarting"; stuckReset = true; killCharacter(); wdT = tick()
+			end
+		else
+			wdT = tick(); wdP = pos(hrp())
+		end
+		wait(1.0)
+	end
+end)
+
+-- ==================== Frost HUB：Autofarm 全功能中文界面 ====================
+local function notify(title, content, duration)
+    WindUI:Notify({
+        Title = title,
+        Content = content,
+        Duration = duration or 4,
+        Icon = "info"
+    })
+end
+
+local FarmTab = Window:Tab({
+    Title = "自动刷取",
+    Icon = "coins"
+})
+local StatsTab = Window:Tab({
+    Title = "实时统计",
+    Icon = "chart-bar"
+})
+
+FarmTab:Section({ Title = "刷取设置" })
+
+local ITEM_NAMES_CN = {
+    [1] = "恶魔礼盒（需要 El Capo）",
+    [2] = "假钻戒",
+    [3] = "假名牌运动鞋",
+    [4] = "蒙娜丽莎画像",
+    [5] = "和牛牛肉",
+    [6] = "牛油果箱",
+    [7] = "女巫药水"
+}
+local itemLabels = {}
+local itemIndexByLabel = {}
+for i, it in ipairs(ITEMS) do
+    local label = ITEM_NAMES_CN[i] or it.name
+    itemLabels[#itemLabels + 1] = label
+    itemIndexByLabel[label] = i
+end
+
+local itemDropdown = FarmTab:Dropdown({
+    Title = "刷取物品",
+    Desc = "选择每轮自动购买并出售的物品",
+    Values = itemLabels,
+    Value = itemLabels[selItem],
+    Multi = false,
+    AllowNone = false,
+    Callback = function(selected)
+        local index = itemIndexByLabel[selected]
+        if index then
+            if ITEMS[index].diablo and elCapoOwned == false then
+                notify("物品尚未解锁", "此物品需要拥有 El Capo，请先验证拥有状态。")
+                pcall(function() itemDropdown:Select(itemLabels[selItem]) end)
+                return
+            end
+            selItem = index
+            saveSettings()
+        end
+    end
+})
+
+FarmTab:Button({
+    Title = "验证 El Capo 拥有状态",
+    Desc = "已拥有：每轮购买 8 个；未拥有：每轮购买 5 个，并解锁对应物品",
+    Callback = function()
+        elCapoOwned = ownsElCapo()
+        if elCapoOwned == false and ITEMS[selItem] and ITEMS[selItem].diablo then
+            selItem = 2
+            pcall(function() itemDropdown:Select(itemLabels[2]) end)
+        end
+        saveSettings()
+        saveElCapo()
+        if elCapoOwned == true then
+            notify("验证成功", "已拥有 El Capo，恶魔礼盒已解锁，每轮购买 8 个物品。")
+        elseif elCapoOwned == false then
+            notify("验证完成", "未拥有 El Capo，恶魔礼盒保持锁定，每轮购买 5 个物品。")
+        else
+            notify("无法读取商店", "请先打开 El Capo 商店，再点击一次验证。")
+        end
+    end
+})
+
+local vehicleDropdown = FarmTab:Dropdown({
+    Title = "使用车辆",
+    Desc = "车辆列表会从车辆生成器自动刷新",
+    Values = vehList,
+    Value = selVeh,
+    Multi = false,
+    AllowNone = false,
+    Callback = function(selected)
+        if type(selected) == "string" then
+            selVeh = selected
+            saveSettings()
+        end
+    end
+})
+
+local MISSION_OPTIONS = {
+    { label = "自动选择可用任务", value = "Auto" },
+    { label = "汽车零件", value = "CarParts" },
+    { label = "食品补给", value = "FoodSupplies" },
+    { label = "健身器材", value = "GymEquipment" }
+}
+local missionLabels = {}
+local missionValueByLabel = {}
+for _, option in ipairs(MISSION_OPTIONS) do
+    missionLabels[#missionLabels + 1] = option.label
+    missionValueByLabel[option.label] = option.value
+end
+local currentMissionLabel = "自动选择可用任务"
+for _, option in ipairs(MISSION_OPTIONS) do
+    if option.value == selMission then currentMissionLabel = option.label break end
+end
+
+FarmTab:Dropdown({
+    Title = "运货任务",
+    Desc = "选择自动接取的卡车任务，或让脚本自动选择可用任务",
+    Values = missionLabels,
+    Value = currentMissionLabel,
+    Multi = false,
+    AllowNone = false,
+    Callback = function(selected)
+        local value = missionValueByLabel[selected]
+        if value then
+            selMission = value
+            saveSettings()
+        end
+    end
+})
+
+FarmTab:Toggle({
+    Title = "自动走私刷取",
+    Desc = "自动进入建筑、购买物品、清洗公文包并前往卖家出售",
+    Value = smuggleOn,
+    Callback = function(state)
+        smuggleOn = state
+        saveSettings()
+    end
+})
+
+FarmTab:Toggle({
+    Title = "自动卡车运货",
+    Desc = "自动接取任务、驾驶车辆并完成交付，可与走私刷取同时开启",
+    Value = truckerOn,
+    Callback = function(state)
+        truckerOn = state
+        saveSettings()
+    end
+})
+
+FarmTab:Section({ Title = "车辆速度" })
+FarmTab:Dropdown({
+    Title = "速度调整模式",
+    Desc = "自动模式按车辆最高时速调整；手动模式使用下方滑块",
+    Values = { "自动调整", "手动设置" },
+    Value = driveMode == "M" and "手动设置" or "自动调整",
+    Multi = false,
+    AllowNone = false,
+    Callback = function(selected)
+        driveMode = selected == "手动设置" and "M" or "A"
+        saveSettings()
+    end
+})
+FarmTab:Slider({
+    Title = "手动车辆速度",
+    Desc = "仅在手动设置模式下生效，范围 60～400",
+    Step = 1,
+    Value = { Min = 60, Max = 400, Default = math.clamp(DriveSpeed, 60, 400) },
+    Callback = function(value)
+        if driveMode == "M" then
+            DriveSpeed = math.floor(tonumber(value) or DriveSpeed)
+            saveSettings()
+        end
+    end
+})
+
+FarmTab:Section({ Title = "Webhook 通知" })
+FarmTab:Toggle({
+    Title = "启用 Webhook",
+    Desc = "按指定轮数发送收益、出售数量、任务数量和运行时间",
+    Value = webhookOn,
+    Callback = function(state)
+        webhookOn = state
+        saveSettings()
+    end
+})
+FarmTab:Input({
+    Title = "Discord Webhook 地址",
+    Desc = "粘贴完整地址后自动保存；留空则清除已保存地址",
+    Value = WEBHOOK,
+    Placeholder = "https://discord.com/api/webhooks/...",
+    Callback = function(value)
+        value = type(value) == "string" and value:gsub("^%s+", ""):gsub("%s+$", "") or ""
+        if value == "" then
+            WEBHOOK = ""
+            webhookOn = false
+            saveSettings()
+            notify("地址已清除", "Webhook 地址和自动通知已关闭。")
+        elseif isDiscordWebhook(value) then
+            WEBHOOK = value
+            saveSettings()
+            notify("地址已保存", "Webhook 地址有效，请确认上方通知开关已开启。")
+        else
+            notify("地址格式不正确", "请输入有效的 Discord Webhook 完整地址。")
+        end
+    end
+})
+FarmTab:Button({
+    Title = "从文件读取 Webhook",
+    Desc = "读取执行器工作区中的 sdbr_webhook.txt，验证后自动开启通知",
+    Callback = function()
+        local url
+        if type(readfile) == "function" then
+            local ok, value = pcall(readfile, "sdbr_webhook.txt")
+            if ok and type(value) == "string" then url = value end
+        end
+        if url and isDiscordWebhook(url) then
+            WEBHOOK = url:gsub("^%s+", ""):gsub("%s+$", "")
+            webhookOn = true
+            saveSettings()
+            notify("读取成功", "Webhook 已保存并开启。")
+        else
+            if type(writefile) == "function" and not url then pcall(writefile, "sdbr_webhook.txt", "") end
+            notify("未找到有效地址", "请把 Discord Webhook 地址粘贴到 sdbr_webhook.txt，保存后再点击此按钮。", 6)
+        end
+    end
+})
+FarmTab:Input({
+    Title = "通知间隔轮数",
+    Desc = "每完成指定轮数发送一次 Webhook，可填写 1～999",
+    Value = tostring(webhookEvery),
+    Placeholder = "例如：5",
+    Callback = function(value)
+        local number = tonumber(value)
+        if number then
+            webhookEvery = math.clamp(math.floor(number), 1, 999)
+            saveSettings()
+        else
+            notify("输入无效", "通知间隔必须是数字。")
+        end
+    end
+})
+
+FarmTab:Section({ Title = "运行控制" })
+local KEY_CODE_BY_NAME = {}
+for _, entry in ipairs(HKEYS) do KEY_CODE_BY_NAME[entry.n] = entry.c end
+FarmTab:Keybind({
+    Title = "启动／停止快捷键",
+    Desc = "点击后按一个新按键；游戏窗口处于前台时可切换自动刷取",
+    Value = keyName(hkFarm),
+    Callback = function(value)
+        local code = type(value) == "string" and KEY_CODE_BY_NAME[value] or nil
+        if code and not NOBIND[code] then
+            hkFarm = code
+            binding = "farm"
+            saveSettings()
+            notify("快捷键已更新", "当前快捷键：" .. keyName(hkFarm))
+            task.delay(0.5, function() binding = nil end)
+        else
+            notify("无法使用该按键", "请选择字母、数字、F1～F12 或其他可用按键。")
+        end
+    end
+})
+FarmTab:Toggle({
+    Title = "地下模式（开发中）",
+    Desc = "原功能尚未完成，此开关只保存界面状态，不会执行地下移动",
+    Value = undergroundOn,
+    Callback = function(state)
+        undergroundOn = state
+        notify("功能仍在开发中", "地下模式暂不会执行任何操作。")
+    end
+})
+FarmTab:Button({
+    Title = "开始自动刷取",
+    Desc = "按当前设置开始走私刷取和／或卡车运货",
+    Callback = function()
+        if running then
+            notify("正在运行", "自动刷取已经启动，无需重复点击。")
+            return
+        end
+        if not smuggleOn and not truckerOn then
+            notify("尚未选择功能", "请先开启自动走私刷取或自动卡车运货。")
+            return
+        end
+        startFarm()
+        notify("自动刷取已启动", "当前快捷键：" .. keyName(hkFarm) .. "，可用于启动或停止。")
+    end
+})
+FarmTab:Button({
+    Title = "停止自动刷取",
+    Desc = "停止后续操作并恢复车辆碰撞状态",
+    Callback = function()
+        if not running then
+            notify("当前未运行", "自动刷取当前处于停止状态。")
+            return
+        end
+        stopFarm()
+        notify("正在停止", "已发送停止指令，当前动作完成后将停止。")
+    end
+})
+
+local STATUS_CN = {
+    ["Idle"] = "空闲",
+    ["Recovering"] = "正在恢复位置",
+    ["Repositioning"] = "正在重新调整位置",
+    ["Entering building"] = "正在进入建筑",
+    ["Grabbing items"] = "正在拿取物品",
+    ["Going to Laundry"] = "正在前往清洗点",
+    ["Laundering"] = "正在清洗公文包",
+    ["Finding vehicle"] = "正在寻找车辆",
+    ["Getting out"] = "正在下车",
+    ["Getting a vehicle"] = "正在获取车辆",
+    ["Going to Seller"] = "正在前往卖家",
+    ["Selling"] = "正在出售物品",
+    ["Getting mission"] = "正在接取运货任务",
+    ["Going to Trucker"] = "正在前往交付区域",
+    ["Delivering"] = "正在交付货物",
+    ["No mode enabled"] = "未开启刷取模式",
+    ["No mission"] = "当前没有可用任务",
+    ["Can't enter building"] = "无法进入建筑",
+    ["Staff online - laying low"] = "检测到工作人员，正在暂停避险",
+    ["Restarting"] = "正在重新启动流程",
+    ["Stopping"] = "正在停止"
+}
+local PHASE_CN = {
+    ["-"] = "等待开始",
+    ["launder briefcase"] = "清洗公文包",
+    ["grab items"] = "拿取刷取物品",
+    ["spawn car 1"] = "获取第一辆车",
+    ["trucker: to NPC"] = "前往运货 NPC",
+    ["trucker: deliver"] = "执行卡车交付",
+    ["to seller"] = "前往卖家",
+    ["sell"] = "出售物品",
+    ["car 2 -> back"] = "获取车辆并返回出生点",
+    ["resume deliver"] = "恢复未完成的交付",
+    ["resume to seller"] = "恢复前往卖家",
+    ["resume sell"] = "恢复出售流程",
+    ["resume home"] = "恢复返回流程"
+}
+local statusParagraph = FarmTab:Paragraph({
+    Title = "当前运行状态",
+    Desc = "状态：空闲\n阶段：等待开始"
+})
+local statsParagraph = StatsTab:Paragraph({
+    Title = "收益与进度",
+    Desc = "正在读取统计数据……"
+})
+StatsTab:Paragraph({
+    Title = "统计说明",
+    Desc = "收益从本次点击开始时计算；重新启动会清空本次轮数、出售数量和任务数量。资金、收益与每小时收益均自动读取游戏数据。"
+})
+
+task.spawn(function()
+    local lastVehicleRefresh = 0
+    while _G.__sdq == Q do
+        if tick() - lastVehicleRefresh > 1 then
+            refreshVehList()
+            pcall(function() vehicleDropdown:Refresh(vehList) end)
+            lastVehicleRefresh = tick()
+        end
+        task.wait(0.5)
+    end
+end)
+
+task.spawn(function()
+    local previousFarmKey = false
+    while _G.__sdq == Q do
+        local rbxActive = true
+        local ok, value = pcall(isrbxactive)
+        if ok then rbxActive = value == true end
+        local down = keyd(hkFarm)
+        if not binding and rbxActive and down and not previousFarmKey then
+            if running then
+                stopFarm()
+                notify("快捷键：正在停止", "已发送停止指令。")
+            else
+                startFarm()
+                notify("快捷键：已启动", "自动刷取已开始运行。")
+            end
+        end
+        previousFarmKey = down
+        task.wait()
+    end
+end)
+
+task.spawn(function()
+    while _G.__sdq == Q do
+        local runtime = statT0 > 0 and (tick() - statT0) or 0
+        statMoney = readMoney() or statMoney
+        local webhookText = webhookOn and (WEBHOOK ~= "" and ("已开启，每 " .. webhookEvery .. " 轮通知") or "已开启，但尚未设置地址") or "已关闭"
+        pcall(function()
+            statusParagraph:SetDesc("状态：" .. (STATUS_CN[status] or status) .. "\n阶段：" .. (PHASE_CN[phase] or phase))
+            statsParagraph:SetDesc(table.concat({
+                "当前资金：" .. fmtMoney(statMoney),
+                "本次收益：" .. fmtMoney(statIncome()),
+                "每小时收益：" .. fmtMoney(statPerHr()),
+                ("运行时间：%02d:%02d:%02d"):format(math.floor(runtime / 3600), math.floor((runtime % 3600) / 60), math.floor(runtime % 60)),
+                "完成轮数：" .. tostring(statCycles),
+                "已售物品：" .. tostring(statSold),
+                "完成任务：" .. tostring(statMissions),
+                "Webhook：" .. webhookText
+            }, "\n"))
+        end)
+        task.wait(0.4)
+    end
+end)
+
+notify("功能合并完成", "Autofarm 全功能已加入 XN HUB，界面与提示已汉化。", 5)
+
